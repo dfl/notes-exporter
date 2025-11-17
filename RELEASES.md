@@ -1,10 +1,58 @@
 # Releases <!-- omit from toc -->
 
+- [17 November 2025 - Release 1.1.0 - UV Virtual Environment Support](#17-november-2025---release-110---uv-virtual-environment-support)
 - [10 June 2025 - Release 1.0.0 - Incremental Export \& Deletion Tracking - BREAKING CHANGES!](#10-june-2025---release-100---incremental-export--deletion-tracking---breaking-changes)
 - [6 June 2025 - Release 0.3 - Automated Scheduling \& Output Improvements](#6-june-2025---release-03---automated-scheduling--output-improvements)
 - [10 June 2024 - Release 0.2 - Filename format / other file types](#10-june-2024---release-02---filename-format--other-file-types)
 - [8 December 2023 - Release 0.1 - Initial Release](#8-december-2023---release-01---initial-release)
 
+
+## 17 November 2025 - Release 1.1.0 - UV Virtual Environment Support
+
+This release replaces conda with UV for Python virtual environment management, providing faster setup and better dependency isolation.
+
+### New Features <!-- omit from toc -->
+* **UV Virtual Environment Support**: Replaced conda with UV for much faster Python environment management
+  * Automatic virtual environment creation on first run (`.venv` in script directory)
+  * Fast dependency installation using `uv pip`
+  * No need for conda or miniconda installation
+* **New Installation Options**:
+  * `--install`: Install/reinstall virtual environment and dependencies, then exit
+  * `--no-auto-install`: Disable automatic virtual environment creation
+  * `--uv-venv PATH`: Specify custom virtual environment location
+  * `--remove-uv-venv BOOL`: Remove virtual environment after export
+* **Auto-Installation**: Environment is automatically created and activated on first run
+* **Environment Variables**:
+  * `NOTES_EXPORT_UV_VENV`: Path to virtual environment (default: `.venv` in script dir)
+  * `NOTES_EXPORT_AUTO_INSTALL_VENV`: Auto-create venv if missing (default: `true`)
+  * `NOTES_EXPORT_REMOVE_UV_VENV`: Remove venv after export (default: `false`)
+
+### Migration from Conda <!-- omit from toc -->
+* All conda-related options have been replaced with UV equivalents:
+  * `--conda-env` → `--uv-venv`
+  * `--remove-conda-env` → `--remove-uv-venv`
+  * `NOTES_EXPORT_CONDA_ENV` → `NOTES_EXPORT_UV_VENV`
+  * `NOTES_EXPORT_REMOVE_CONDA_ENV` → `NOTES_EXPORT_REMOVE_UV_VENV`
+
+### Benefits <!-- omit from toc -->
+* **Much faster**: UV creates environments and installs packages 10-100x faster than conda
+* **Simpler setup**: No need to install conda/miniconda
+* **Better isolation**: Each script installation has its own isolated environment
+* **Automatic**: Just run the script and the environment is created automatically
+* **Flexible**: Can use custom environment locations or disable auto-install
+
+### Installation <!-- omit from toc -->
+Install UV (if not already installed):
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Or via Homebrew:
+```bash
+brew install uv
+```
+
+The script will automatically create the virtual environment on first run. No other setup needed!
 
 ## 10 June 2025 - Release 1.0.0 - Incremental Export & Deletion Tracking - BREAKING CHANGES!
 

@@ -6,6 +6,9 @@ SCRIPT_START_TIME=$SECONDS
 # Determine the directory where the script is located
 SCRIPT_DIR=$(dirname "$0")
 
+# Define the default UV virtual environment path
+DEFAULT_UV_VENV="$SCRIPT_DIR/.venv"
+
 # Set environment variable defaults and export them
 export NOTES_EXPORT_ROOT_DIR="${NOTES_EXPORT_ROOT_DIR:=$HOME/Downloads/AppleNotesExport}"
 export NOTES_EXPORT_SUPPRESS_CHROME_HEADER_PDF="${NOTES_EXPORT_SUPPRESS_CHROME_HEADER_PDF:=true}"
@@ -17,8 +20,9 @@ export NOTES_EXPORT_EXTRACT_DATA="${NOTES_EXPORT_EXTRACT_DATA:=true}"
 export NOTES_EXPORT_FILENAME_FORMAT="${NOTES_EXPORT_FILENAME_FORMAT:=&title-&id}"
 export NOTES_EXPORT_SUBDIR_FORMAT="${NOTES_EXPORT_SUBDIR_FORMAT:=&account-&folder}"
 export NOTES_EXPORT_USE_SUBDIRS="${NOTES_EXPORT_USE_SUBDIRS:=true}"
-export NOTES_EXPORT_CONDA_ENV="${NOTES_EXPORT_CONDA_ENV:=}"
-export NOTES_EXPORT_REMOVE_CONDA_ENV="${NOTES_EXPORT_REMOVE_CONDA_ENV:=false}"
+export NOTES_EXPORT_UV_VENV="${NOTES_EXPORT_UV_VENV:=$DEFAULT_UV_VENV}"
+export NOTES_EXPORT_REMOVE_UV_VENV="${NOTES_EXPORT_REMOVE_UV_VENV:=false}"
+export NOTES_EXPORT_AUTO_INSTALL_VENV="${NOTES_EXPORT_AUTO_INSTALL_VENV:=true}"
 export NOTES_EXPORT_UPDATE_ALL="${NOTES_EXPORT_UPDATE_ALL:=false}"  # NEW: Default to incremental updates
 
 # Force image extraction if either Markdown, PDF, or Word conversion is enabled
@@ -133,25 +137,35 @@ while [[ $# -gt 0 ]]; do
             export NOTES_EXPORT_USE_SUBDIRS="$2"
             shift 2
             ;;
-        --conda-env|-c)
+        --uv-venv|-c)
             if [[ -z "$2" ]]; then
-                echo "Error: --conda-env requires an argument."
+                echo "Error: --uv-venv requires an argument."
                 exit 1
             fi
-            export NOTES_EXPORT_CONDA_ENV="$2"
+            export NOTES_EXPORT_UV_VENV="$2"
             shift 2
             ;;
-        --remove-conda-env|-e)
+        --remove-uv-venv|-e)
             if [[ -z "$2" ]]; then
-                echo "Error: --remove-conda-env requires an argument."
+                echo "Error: --remove-uv-venv requires an argument."
                 exit 1
             fi
-            export NOTES_EXPORT_REMOVE_CONDA_ENV="$2"
+            export NOTES_EXPORT_REMOVE_UV_VENV="$2"
             shift 2
             ;;
         --update-all|-U)
             # NEW: Force full update of all notes (disable incremental updates)
             export NOTES_EXPORT_UPDATE_ALL="true"
+            shift
+            ;;
+        --no-auto-install)
+            # Disable automatic virtual environment creation
+            export NOTES_EXPORT_AUTO_INSTALL_VENV="false"
+            shift
+            ;;
+        --install)
+            # Install/reinstall the virtual environment and exit
+            INSTALL_ONLY=true
             shift
             ;;
         --all-formats|--all|-a)
@@ -180,18 +194,27 @@ while [[ $# -gt 0 ]]; do
             echo "  -t, --filename-format FORMAT       Filename format (default: &title-&id)"
             echo "  -u, --subdir-format FORMAT         Subdirectory format (default: &account-&folder)"
             echo "  -x, --use-subdirs BOOL             Use subdirectories (default: true)"
-            echo "  -c, --conda-env NAME               Conda environment name"
-            echo "  -e, --remove-conda-env BOOL        Remove conda environment after export"
+            echo "  -c, --uv-venv NAME                 UV virtual environment path (default: .venv in script dir)"
+            echo "  -e, --remove-uv-venv BOOL          Remove UV virtual environment after export"
+            echo "      --no-auto-install              Disable automatic venv creation"
+            echo "      --install                      Install/reinstall venv and dependencies, then exit"
             echo "  -U, --update-all                   Force full update (disable incremental updates)"
             echo "  -a, --all-formats, --all           Enable all format conversions"
             echo "  -h, --help                         Show this help message"
             echo ""
             echo "Environment Variables:"
             echo "  NOTES_EXPORT_UPDATE_ALL            Set to 'true' to disable incremental updates (default: false)"
+            echo "  NOTES_EXPORT_UV_VENV               Path to UV virtual environment (default: .venv in script dir)"
+            echo "  NOTES_EXPORT_AUTO_INSTALL_VENV     Auto-create venv if missing (default: true)"
             echo ""
             echo "Update Modes:"
             echo "  Default (incremental): Only processes notes modified since last export"
             echo "  --update-all: Processes all notes regardless of modification date"
+            echo ""
+            echo "Installation:"
+            echo "  First run: Script will auto-create .venv and install dependencies"
+            echo "  Manual install: ./exportnotes.zsh --install"
+            echo "  Custom venv location: ./exportnotes.zsh --uv-venv /path/to/venv"
             exit 0
             ;;
         *)
@@ -202,48 +225,97 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# Initialize Conda for Zsh
-eval "$(conda shell.zsh hook)"
-
-# Function to check if a conda environment exists
-conda_env_exists() {
-    conda info --envs | grep -q "^$1 "
+# Function to check if a UV virtual environment exists
+uv_venv_exists() {
+    [[ -d "$1" && -f "$1/bin/activate" ]]
 }
 
-# Function to create a conda environment
-create_conda_env() {
-    conda create -y -n "$1" python=3.9
-    eval "$(conda shell.zsh hook)" # Ensure conda is reinitialized
-    conda activate "$1"
-    pip install -r "$SCRIPT_DIR/requirements.txt"
-}
-
-# Function to deactivate a conda environment
-deactivate_conda_env() {
-    echo "Deactivating conda environment"
-    conda deactivate
-}
-
-# Function to remove a conda environment
-remove_conda_env() {
-    local env_name="$1"
-    if conda_env_exists "$env_name"; then
-        echo "Removing conda environment: $env_name"
-        conda remove --name "$env_name" --all -y
-    else
-        echo "Conda environment $env_name does not exist."
+# Function to create a UV virtual environment
+create_uv_venv() {
+    local venv_path="$1"
+    echo "Creating UV virtual environment at: $venv_path"
+    uv venv "$venv_path"
+    source "$venv_path/bin/activate"
+    if [[ -f "$SCRIPT_DIR/requirements.txt" ]]; then
+        echo "Installing dependencies from requirements.txt"
+        uv pip install -r "$SCRIPT_DIR/requirements.txt"
     fi
 }
 
-# Handle conda environment
-if [[ -n "${NOTES_EXPORT_CONDA_ENV}" ]]; then
-    if conda_env_exists "${NOTES_EXPORT_CONDA_ENV}"; then
-        echo "Activating existing conda environment: ${NOTES_EXPORT_CONDA_ENV}"
-        eval "$(conda shell.zsh hook)" # Ensure conda is reinitialized
-        conda activate "${NOTES_EXPORT_CONDA_ENV}"
+# Function to deactivate a UV virtual environment
+deactivate_uv_venv() {
+    echo "Deactivating UV virtual environment"
+    deactivate 2>/dev/null || true
+}
+
+# Function to remove a UV virtual environment
+remove_uv_venv() {
+    local venv_path="$1"
+    if uv_venv_exists "$venv_path"; then
+        echo "Removing UV virtual environment: $venv_path"
+        rm -rf "$venv_path"
     else
-        echo "Creating and activating new conda environment: ${NOTES_EXPORT_CONDA_ENV}"
-        create_conda_env "${NOTES_EXPORT_CONDA_ENV}"
+        echo "UV virtual environment $venv_path does not exist."
+    fi
+}
+
+# Handle --install flag (install/reinstall venv and exit)
+if [[ "${INSTALL_ONLY}" == "true" ]]; then
+    echo "Installing UV virtual environment at: ${NOTES_EXPORT_UV_VENV}"
+
+    # Check if uv is installed
+    if ! command -v uv &> /dev/null; then
+        echo "Error: uv is not installed. Please install it first:"
+        echo "  curl -LsSf https://astral.sh/uv/install.sh | sh"
+        exit 1
+    fi
+
+    # Remove existing venv if it exists
+    if uv_venv_exists "${NOTES_EXPORT_UV_VENV}"; then
+        echo "Removing existing virtual environment..."
+        rm -rf "${NOTES_EXPORT_UV_VENV}"
+    fi
+
+    # Create new venv
+    create_uv_venv "${NOTES_EXPORT_UV_VENV}"
+
+    echo ""
+    echo "Installation complete!"
+    echo "Virtual environment created at: ${NOTES_EXPORT_UV_VENV}"
+    echo ""
+    echo "You can now run the script normally:"
+    echo "  ./exportnotes.zsh -m true"
+    exit 0
+fi
+
+# Handle UV virtual environment
+if [[ -n "${NOTES_EXPORT_UV_VENV}" ]]; then
+    if uv_venv_exists "${NOTES_EXPORT_UV_VENV}"; then
+        # Virtual environment exists, activate it
+        source "${NOTES_EXPORT_UV_VENV}/bin/activate"
+    else
+        # Virtual environment doesn't exist
+        if [[ "${NOTES_EXPORT_AUTO_INSTALL_VENV}" == "true" ]]; then
+            # Auto-install is enabled, create the venv
+            echo "UV virtual environment not found at: ${NOTES_EXPORT_UV_VENV}"
+            echo "Auto-creating UV virtual environment..."
+
+            # Check if uv is installed
+            if ! command -v uv &> /dev/null; then
+                echo "Error: uv is not installed. Please install it first:"
+                echo "  curl -LsSf https://astral.sh/uv/install.sh | sh"
+                exit 1
+            fi
+
+            create_uv_venv "${NOTES_EXPORT_UV_VENV}"
+        else
+            echo "Warning: UV virtual environment not found at: ${NOTES_EXPORT_UV_VENV}"
+            echo "Set NOTES_EXPORT_AUTO_INSTALL_VENV=true to auto-create, or create it manually with:"
+            echo "  uv venv ${NOTES_EXPORT_UV_VENV}"
+            echo "  source ${NOTES_EXPORT_UV_VENV}/bin/activate"
+            echo "  uv pip install -r ${SCRIPT_DIR}/requirements.txt"
+            exit 1
+        fi
     fi
 fi
 
@@ -293,29 +365,29 @@ fi
 # Conditionally execute the image extraction script
 if [[ "${NOTES_EXPORT_EXTRACT_IMAGES}" == "true" ]]; then
     echo "Extracting images..."
-    python "$SCRIPT_DIR/extract_images.py"
+    python3 "$SCRIPT_DIR/extract_images.py"
 fi
 
 # Conditionally execute the conversion scripts
 if [[ "${NOTES_EXPORT_CONVERT_TO_MARKDOWN}" == "true" ]]; then
     echo "Converting to Markdown..."
-    python "$SCRIPT_DIR/convert_to_markdown.py"
+    python3 "$SCRIPT_DIR/convert_to_markdown.py"
 fi
 
 if [[ "${NOTES_EXPORT_CONVERT_TO_PDF}" == "true" ]]; then
     echo "Converting to PDF..."
-    python "$SCRIPT_DIR/convert_to_pdf.py"
+    python3 "$SCRIPT_DIR/convert_to_pdf.py"
 fi
 
 if [[ "${NOTES_EXPORT_CONVERT_TO_WORD}" == "true" ]]; then
     echo "Converting to Word..."
-    python "$SCRIPT_DIR/convert_to_word.py"
+    python3 "$SCRIPT_DIR/convert_to_word.py"
 fi
 
-# Optionally deactivate and remove the conda environment
-if [[ "${NOTES_EXPORT_REMOVE_CONDA_ENV}" == "true" && -n "${NOTES_EXPORT_CONDA_ENV}" ]]; then
-    deactivate_conda_env
-    remove_conda_env "${NOTES_EXPORT_CONDA_ENV}"
+# Optionally deactivate and remove the UV virtual environment
+if [[ "${NOTES_EXPORT_REMOVE_UV_VENV}" == "true" && -n "${NOTES_EXPORT_UV_VENV}" ]]; then
+    deactivate_uv_venv
+    remove_uv_venv "${NOTES_EXPORT_UV_VENV}"
 fi
 
 # Calculate and display elapsed time

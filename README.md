@@ -86,34 +86,22 @@ git clone https://github.com/storizzi/notes-exporter.git .
 
 ### Install Python and Dependencies
 
-Ensure Python 3 is installed on your Mac. Python 3 can be installed via Homebrew:
+The script uses UV for fast Python virtual environment management. UV will automatically create an isolated environment and install all dependencies on first run.
+
+**Install UV** (recommended):
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Alternatively, if you already have Python 3 installed globally via Homebrew, you can use it without UV:
 
 ```bash
 brew install python
-```
-
-or alternatively if you want to use conda to install python environments you can use:
-```bash
-brew install --cask miniconda
-```
-
-If you are using conda, then you can get the script to do the next bit for you (see later) in which case you can skip the 'pip install' here.
-
-After installing Python, it is easiest to install the required libraries using the `requirements.txt` file:
-
-```bash
 pip install -r ./requirements.txt
 ```
 
-Alternatively, you can install them manually (`markdownify` is only required for Markdown conversion and `pypandoc` is only required for Word conversion):
-
-```bash
-pip install beautifulsoup4  # For parsing HTML files.
-pip install markdownify     # For converting HTML to Markdown.
-pip install pypandoc        # For converting HTML to DOCX. Requires Pandoc.
-```
-
-**Note:** `pypandoc` requires Pandoc for generating docx (word documents). If you need this functionality, install it using Homebrew if not already installed:
+**Note:** `pypandoc` requires Pandoc for generating docx (word documents). If you need this functionality, install it using Homebrew:
 
 ```bash
 brew install pandoc
@@ -163,6 +151,14 @@ cd ~/bin/notes-exporter
 chmod +x exportnotes.zsh
 ```
 
+**First-time setup** (if using UV):
+
+On first run, the script will automatically create a `.venv` directory and install all dependencies. You can also manually install the environment:
+
+```bash
+./exportnotes.zsh --install
+```
+
 Run the script from its directory or add the script's directory to your `PATH` in your `.zshrc` file for easy access. For example:
 
 ```bash
@@ -192,10 +188,10 @@ Export to all formats (HTML, Text, Markdown, PDF, Word) and extract images:
 exportnotes.zsh --all
 ```
 
-Export notes with default settings in a python conda environment called `notesexport`, auto-creating and activating the environment if it doesn't exist, and auto-installing the required pip dependencies:
+Export notes using a custom UV virtual environment path:
 
 ```bash
-exportnotes.zsh --conda-env notesexport
+exportnotes.zsh --uv-venv /path/to/custom/venv
 ```
 
 Export notes to a specific directory and convert them to Markdown:
@@ -217,10 +213,10 @@ Suppress headers and footers in PDF and also convert to Word:
 exportnotes.zsh -s true -w true
 ```
 
-Convert notes in a specific directory to Markdown without getting any apple notes, creating a conda environment at the start, and cleaning up that environment afterwards
+Convert notes in a specific directory to Markdown without getting any apple notes, creating a UV venv at the start, and cleaning up that environment afterwards
 
 ```bash
-exportnotes.zsh --root-dir $HOME/AppleNotesExport --conda-env exportnotes --extract-data false --convert-markdown true --remove-conda-env true
+exportnotes.zsh --root-dir $HOME/AppleNotesExport --uv-venv /tmp/temp-venv --extract-data false --convert-markdown true --remove-uv-venv true
 ```
 
 Import notes using filenames starting Note- then with the title, then another - and the internal ID of the note at the end
@@ -254,8 +250,10 @@ exportnotes.zsh --filename-format "&account-&folder-&id" --use-subdirs false
 * `--note-limit` or `-n`: Set a limit on the total number of notes to export.
 * `--note-limit-per-folder` or `-f`: Set a limit on the number of notes to export per folder.
 * `--note-pick-probability` or `-b`: The probability (0-100) of picking a note for export. Default is 100.
-* `--conda-env` or `-c`: Specify the Conda environment to use.
-* `--remove-conda-env` or `-e`: Remove the specified Conda environment after the script runs.
+* `--uv-venv` or `-c`: Specify the UV virtual environment path to use. Default: `.venv` in script directory.
+* `--remove-uv-venv` or `-e`: Remove the specified UV virtual environment after the script runs.
+* `--install`: Install/reinstall the UV virtual environment and dependencies, then exit.
+* `--no-auto-install`: Disable automatic virtual environment creation on first run.
 
 ### Environment Variables
 
@@ -275,8 +273,9 @@ You can also use environment variables to set defaults, which can be overridden 
 * `NOTES_EXPORT_FILENAME_FORMAT`: Format for filenames. Default is `&title-&id`. Placeholders are the same as the command-line option.
 * `NOTES_EXPORT_SUBDIR_FORMAT`: Format for subdirectories. Default is `&account-&folder`.
 * `NOTES_EXPORT_USE_SUBDIRS`: Set to `false` to keep all files in a single directory. Default is `true`.
-* `NOTES_EXPORT_CONDA_ENV`: Specifies the Conda environment to use.
-* `NOTES_EXPORT_REMOVE_CONDA_ENV`: Remove the specified Conda environment after the script runs. Default is `false`.
+* `NOTES_EXPORT_UV_VENV`: Specifies the UV virtual environment path to use. Default: `.venv` in script directory.
+* `NOTES_EXPORT_AUTO_INSTALL_VENV`: Auto-create virtual environment if missing. Default is `true`.
+* `NOTES_EXPORT_REMOVE_UV_VENV`: Remove the specified UV virtual environment after the script runs. Default is `false`.
 
 You could add these to your `.zshrc` file to set up defaults, for example:
 
@@ -387,8 +386,8 @@ Example `.env` configuration:
 export NOTES_EXPORT_ROOT_DIR="$HOME/Documents/NotesBackup"
 export NOTES_EXPORT_CONVERT_TO_MARKDOWN="true"
 
-# Conda environment
-export NOTES_EXPORT_CONDA_ENV="notes-export"
+# UV virtual environment (optional - defaults to .venv in script dir)
+export NOTES_EXPORT_UV_VENV="$HOME/bin/notes-exporter/.venv"
 
 # Custom PATH additions (if needed)
 export PATH="/opt/homebrew/bin:$PATH"
