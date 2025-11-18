@@ -24,6 +24,7 @@ export NOTES_EXPORT_UV_VENV="${NOTES_EXPORT_UV_VENV:=$DEFAULT_UV_VENV}"
 export NOTES_EXPORT_REMOVE_UV_VENV="${NOTES_EXPORT_REMOVE_UV_VENV:=false}"
 export NOTES_EXPORT_AUTO_INSTALL_VENV="${NOTES_EXPORT_AUTO_INSTALL_VENV:=true}"
 export NOTES_EXPORT_UPDATE_ALL="${NOTES_EXPORT_UPDATE_ALL:=false}"  # NEW: Default to incremental updates
+export NOTES_EXPORT_SET_FILE_DATES="${NOTES_EXPORT_SET_FILE_DATES:=true}"  # Set filesystem dates to match Notes.app
 
 # Force image extraction if either Markdown, PDF, or Word conversion is enabled
 if [[ "${NOTES_EXPORT_CONVERT_TO_MARKDOWN}" == "true" || "${NOTES_EXPORT_CONVERT_TO_PDF}" == "true" || "${NOTES_EXPORT_CONVERT_TO_WORD}" == "true" ]]; then
@@ -137,6 +138,14 @@ while [[ $# -gt 0 ]]; do
             export NOTES_EXPORT_USE_SUBDIRS="$2"
             shift 2
             ;;
+        --set-file-dates|-D)
+            if [[ -z "$2" ]]; then
+                echo "Error: --set-file-dates requires an argument."
+                exit 1
+            fi
+            export NOTES_EXPORT_SET_FILE_DATES="$2"
+            shift 2
+            ;;
         --uv-venv|-c)
             if [[ -z "$2" ]]; then
                 echo "Error: --uv-venv requires an argument."
@@ -194,6 +203,7 @@ while [[ $# -gt 0 ]]; do
             echo "  -t, --filename-format FORMAT       Filename format (default: &title-&id)"
             echo "  -u, --subdir-format FORMAT         Subdirectory format (default: &account-&folder)"
             echo "  -x, --use-subdirs BOOL             Use subdirectories (default: true)"
+            echo "  -D, --set-file-dates BOOL          Set filesystem dates to match Notes.app (default: true)"
             echo "  -c, --uv-venv NAME                 UV virtual environment path (default: .venv in script dir)"
             echo "  -e, --remove-uv-venv BOOL          Remove UV virtual environment after export"
             echo "      --no-auto-install              Disable automatic venv creation"
@@ -382,6 +392,12 @@ fi
 if [[ "${NOTES_EXPORT_CONVERT_TO_WORD}" == "true" ]]; then
     echo "Converting to Word..."
     python3 "$SCRIPT_DIR/convert_to_word.py"
+fi
+
+# Optionally set file dates to match Notes.app
+if [[ "${NOTES_EXPORT_SET_FILE_DATES}" == "true" ]]; then
+    echo "Setting file dates to match Notes.app..."
+    python3 "$SCRIPT_DIR/set_file_dates.py"
 fi
 
 # Optionally deactivate and remove the UV virtual environment
